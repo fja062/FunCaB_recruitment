@@ -84,13 +84,13 @@ download_plan <- list(
     # seedclim recruitment
   tar_target(
     name = seedclim_recruitment_raw,
-    command =  read_delim("~/OneDrive - University of Bergen/Research/FunCaB/Data/primary/veg_recruitment/PM_rawdata_1112.csv", delim = ",", col_types = cols(.default = "c"))
+    command =  read_delim("C:/Users/francesca.jaroszynsk/OneDrive - NINA/nina_projects/FunCaB/data/primary/veg_recruitment/PM_rawdata_1112.csv", delim = ",", col_types = cols(.default = "c"))
   ),
 
     # SPEI data
   tar_target(
     name = spei_raw,
-    command =  read_delim("~/OneDrive - University of Bergen/research/FunCaB/Data/secondary/spei_t_sm_20092019.csv", delim = ",")
+    command =  read_delim("C:/Users/francesca.jaroszynsk/OneDrive - NINA/nina_projects/FunCaB/data/secondary/spei_t_sm_20092019.csv", delim = ",")
   ),
 
   # species corrections
