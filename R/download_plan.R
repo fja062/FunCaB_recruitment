@@ -32,36 +32,40 @@ download_plan <- list(
     format = "file"
   ),
   
-  # species corrections
-#  tar_target(
-#    name = species_corrections_download,
-#    command =  get_file(node = "tx9r2",
-#                        file = "FUNCAB_species_corrections.csv",
-#                        path = "data",
-#                        remote_path = "1_Vegetation/Raw_data"),
-#    format = "file"
-#  ),
-  
-  # plant functional traits
-#  tar_target(
-#    name = traits_download,
-#    command =  get_file(node = "npfa9",
-#                        file = "VCG_clean_trait_data_2012-2016.csv",
-#                        path = "data",
-#                        remote_path = "5_Trait_data"),
-#    format = "file"
-#  ),
-#  
-  # climate data
+
+  # downscaled climate data
   tar_target(
     name = gridded_climate_download,
-    command =  get_file(node = "npfa9",
-                        file = "VCG_clean_gridded_daily_climate_2008-2022.csv",
-                        path = "data",
-                        remote_path = "8_Environmental_data"),
+    command = get_file(
+      node = "npfa9",
+      file = "VCG_clean_gridded_daily_climate_2008-2022.csv",
+      path = "data",
+      remote_path = "8_Environmental_data"
+    ),
+    format = "file"
+  ),
+
+  # site-level temperature data
+    tar_target(
+    name = site_temperature_zip,
+    command = get_file(
+      node = "npfa9",
+      file = "VCG_clean_temperature_2009-2022.csv.zip",
+      path = "data",
+      remote_path = "8_Environmental_data"
+    ),
     format = "file"
   ),
   
+  tar_target(
+    site_temperature_download,
+    {
+      utils::unzip(site_temperature_zip, exdir = "data")
+      "data/VCG_clean_temperature_2009-2022.csv"
+    },
+    format = "file"
+  ),
+
   # import data
   # biomass
   tar_target(
@@ -93,22 +97,16 @@ download_plan <- list(
     command =  read_delim("C:/Users/francesca.jaroszynsk/OneDrive - NINA/nina_projects/FunCaB/data/secondary/spei_t_sm_20092019.csv", delim = ",")
   ),
 
-  # species corrections
-#  tar_target(
-#    name = species_corrections_raw,
-#    command =  read_csv(species_corrections_download)
-#  ),
-  
-  # plant functional traits
-#  tar_target(
-#    name = traits_raw,
-#    command =  read_csv(traits_download)
-#  ),
-  
   # climate data
   tar_target(
     name = gridded_climate_raw,
     command =  read_csv(gridded_climate_download)
+  ),
+  
+  # site-level temperature data
+  tar_target(
+    name = site_temperature_raw,
+    command =  read_csv(site_temperature_download)
   )
 )
 

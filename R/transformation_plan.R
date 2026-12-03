@@ -30,6 +30,23 @@ transformation_plan <- list(
     }
   ),
   
+  # recover daily climate values
+  tar_target(
+    name = daily_temperature,
+    command = {
+      site_temperature_raw |> 
+        mutate(year = year(date)) |> 
+        filter(!is.na(value), year < 2020, logger %in% c("temp200cm", "temp30cm")) |> 
+        tidyr::pivot_wider(
+          names_from = logger,
+          values_from = value
+        ) |>
+        # when no 200cm data is available, use 30cm data
+        mutate(temperature = coalesce(temp200cm, temp30cm)) |> 
+        rename(siteID = site)
+      }
+  ),
+  
   # prep biomass
   tar_target(
     name = biomass,
