@@ -2,6 +2,13 @@
 download_plan <- list(
   
   # download data
+  
+  # site information needed for Hargreaves PET
+  tar_target(
+    name = site_info_raw,
+    command = readr::read_csv("data/VCG_site_info.csv")
+  ),
+  
   # biomass
   tar_target(
     name = removed_biomass_download,
@@ -91,12 +98,6 @@ download_plan <- list(
     command =  read_delim("C:/Users/francesca.jaroszynsk/OneDrive - NINA/nina_projects/FunCaB/data/primary/veg_recruitment/PM_rawdata_1112.csv", delim = ",", col_types = cols(.default = "c"))
   ),
 
-    # SPEI data
-  tar_target(
-    name = spei_raw,
-    command =  read_delim("C:/Users/francesca.jaroszynsk/OneDrive - NINA/nina_projects/FunCaB/data/secondary/spei_t_sm_20092019.csv", delim = ",")
-  ),
-
   # climate data
   tar_target(
     name = gridded_climate_raw,
@@ -110,23 +111,3 @@ download_plan <- list(
   )
 )
 
-
-
-
-## load data
-#
-## load SPEI data
-#load("~/OneDrive - University of Bergen/Research/FunCaB/Data/secondary/spei_20092019.RData")
-#
-##load composition data
-#load("~/OneDrive - University of Bergen/Research/FunCaB/Data/secondary/composition_211123.RData")
-#
-##load biomass data
-#load("~/OneDrive - University of Bergen/Research/FunCaB/Data/secondary/communityBiomass_cleaned.RData")
-#
-##load seedling data
-#gs4_deauth() # works for googlesheets where link sharing is ON
-#dat <- read_sheet(ss = "https://docs.google.com/spreadsheets/d/1eDVV6pAoeVfwaUGzdQuWrmN2_9s7q3EhbYQwbtvnP_M/edit#gid=595311948", #sheet = "FUNCAB_recruitment2019", col_types = "c")
-#
-## load dictionaries
-#source("~/Documents/research/FunCaB/dictionaries.R")
