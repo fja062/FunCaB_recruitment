@@ -157,13 +157,33 @@ transformation_plan <- list(
             return(tibble::tibble())
           }
           
+          latitude_rad <- latitude * pi / 180
+          
+          x <- x |>
+            mutate(
+              dr = 1 + 0.033 * cos(2 * pi * doy / 365),
+              solar_declination = 0.409 * sin(2 * pi * doy / 365 - 1.39),
+              sunset_angle = acos(
+                pmax(-1, pmin(
+                  1,
+                  -tan(latitude_rad) * tan(solar_declination)
+                ))
+              ),
+              ra = (24 * 60 / pi) * 0.0820 * dr * (
+                sunset_angle * sin(latitude_rad) * sin(solar_declination) +
+                  cos(latitude_rad) * cos(solar_declination) *
+                  sin(sunset_angle)
+              )
+            )
+          
           # Daily Hargreaves reference evapotranspiration (mm/day).
           eto <- SPEI::hargreaves(
-            tmin = x$tmin,
-            tmax = x$tmax,
+            Tmin = x$tmin,
+            Tmax = x$tmax,
             lat = latitude,
-            dates = x$date,
-            verbose = FALSE
+            Ra = x$ra,
+            verbose = FALSE,
+            na.rm = TRUE
           )
           
           x <- x |>
@@ -259,138 +279,139 @@ transformation_plan <- list(
           .groups = "drop"
         )
     }
-  ),
-  
-  # prep biomass
-  tar_target(
-    name = biomass,
-    command = removed_biomass_raw |>
-      # Clean 2018 Ovstedalen duplicates
-      clean_ovstedalen_2018_duplicates() |>
-      mutate(plotID = if_else(
-        treatment == "GF" & str_detect(plotID, "FG"),
-        str_replace(plotID, "FG", "GF"),
-        plotID)) %>%
-      # fix blockID
-      funcabization(., convert_to = "Funder") %>%
-      make_fancy_data(., gridded_climate, fix_treatment = TRUE)
-  ),
-  
-
-  # standing biomass for 2016 controls
-  ### PROBLEM WITH THIS DATA, ONE DUPLICATE???
-  tar_target(
-    name = standing_biomass,
-    command = biomass |>
-      # control plots in 2016
-      filter(fg_removed == "XC") |>
-      rename(standing_biomass = biomass)
-  ),
-  
-  
-  # make community data, impute missing cover values, construct FG cover coefficients
-  tar_target(
-    name = community,
-    command = fg_cleaning(community_raw, gridded_climate
-                          #, species_corrections_raw
-                          ) %>%
-      make_fg_cover_coefficients()
-  ),
-  
-  # clean funcab recruitment data
-  tar_target(
-    name = funcab_recruitment,
-    command = 
-      # standardise dataset
-      funcab_recruitment_raw |> 
-      prepare_funcab_recruitment() %>%
-      funcabization(., convert_to = "Funder") %>%
-      make_fancy_data(., gridded_climate, fix_treatment = TRUE) %>% 
-      clean_funcab_recruitment(., community) |>
-      # select controls and bare plots
-      filter(fg_removed %in% c("FGB", "C")) |> 
-      #create treatment variable
-      mutate(fg_removed = if_else(fg_removed == "FGB", "Gap", "Intact")) |> 
-      select(-comment, -functional_group) |> 
-      # prep for merge with seedclim data
-      mutate(plotID = if_else(!is.na(turfID), paste(blockID,"RTC", sep = ""), plotID))
-  ),
-
-    # clean seedclim recruitment data
-  tar_target(
-    name = seedclim_recruitment,
-    command = 
-      # standardise dataset
-      seedclim_recruitment_raw |> 
-      clean_seedclim_recruitment() %>%
-      #funcabization(., convert_to = "Funder") %>%
-      make_fancy_data(., gridded_climate, fix_treatment = TRUE) |> 
-      rename(seedID = ID)
-  ),
-
-      # join funcab and seedclim recruitment data
-  tar_target(
-    name = combined_recruitment,
-    command = 
-      # standardise dataset
-      seedclim_recruitment |> 
-      tidylog::full_join(funcab_recruitment) |> 
-      group_by(siteID, blockID, plotID, season, year) |> 
-      mutate(count = sum(count)) |> 
-      ungroup() |> 
-      # impute missing month values
-      group_by(siteID, season, year) |> 
-      mutate(month = if_else(season == "early", 7, month),
-             month = if_else(is.na(month), first(month), month),
-             month = if_else(is.na(month), last(month), month)) |> 
-      ungroup() |> 
-      select(-date) |> 
-      # join to SPEI data
-      tidylog::left_join(spei_raw |>  select(-season, -date), by = join_by(siteID, year, month)) |> 
-      rename(treatment = fg_removed)
-      #funcabization(., convert_to = "Funder") %>%
-      #make_fancy_data(., gridded_climate, fix_treatment = TRUE)
-  ),
-
-  tar_target(
-    name = data_prepped,
-    command = prepare_data(combined_recruitment)
-  ),
-  
-  # prep cover
-  tar_target(
-    name = cover_data,
-    command = community |>
-      # remove extra plots in 2016
-      filter(fg_removed != "XC") |>
-      select(year:fg_removed, species, cover, functional_group, temperature_level:fg_remaining)
-  ),
-  
-  tar_target(
-    name = fg_cover,
-    command = community |>
-      # remove extra plots in 2016
-      filter(fg_removed != "XC") |>
-      select(year:fg_removed, vegetation_height, moss_height, total_graminoids, total_forbs, total_bryophytes) |>
-      tidylog::distinct() |>
-      #remove duplicates
-      dplyr::mutate(n = dplyr::n(), .by = c(year, siteID, blockID, plotID, removal, fg_removed)) |>
-      tidylog::filter(!c(n == 2 & is.na(total_graminoids))) |>
-      # remove last duplicate
-      filter(!c(year == 2019 & plotID == "Alr3C" & total_bryophytes == 2))
-    
-  ),
-  
-  #merge biomass with community
-  tar_target(
-    name = remaining_biomass_merged,
-    command = merge_community_biomass(community, standing_biomass)
-  )
-  
-
-
-  
-
-  
+  )#,
+#  
+#  # prep biomass
+#  tar_target(
+#    name = biomass,
+#    command = removed_biomass_raw |>
+#      # Clean 2018 Ovstedalen duplicates
+#      clean_ovstedalen_2018_duplicates() |>
+#      mutate(plotID = if_else(
+#        treatment == "GF" & str_detect(plotID, "FG"),
+#        str_replace(plotID, "FG", "GF"),
+#        plotID)) %>%
+#      # fix blockID
+#      funcabization(., convert_to = "Funder") %>%
+#      make_fancy_data(., gridded_climate, fix_treatment = TRUE)
+#  ),
+#  
+#
+#  # standing biomass for 2016 controls
+#  ### PROBLEM WITH THIS DATA, ONE DUPLICATE???
+#  tar_target(
+#    name = standing_biomass,
+#    command = biomass |>
+#      # control plots in 2016
+#      filter(fg_removed == "XC") |>
+#      rename(standing_biomass = biomass)
+#  ),
+#  
+#  
+#  # make community data, impute missing cover values, construct FG cover coefficients
+#  tar_target(
+#    name = community,
+#    command = fg_cleaning(community_raw, gridded_climate
+#                          #, species_corrections_raw
+#                          ) %>%
+#      make_fg_cover_coefficients()
+#  ),
+#  
+#  # clean funcab recruitment data
+#  tar_target(
+#    name = funcab_recruitment,
+#    command = 
+#      # standardise dataset
+#      funcab_recruitment_raw |> 
+#      prepare_funcab_recruitment() %>%
+#      funcabization(., convert_to = "Funder") %>%
+#      make_fancy_data(., gridded_climate, fix_treatment = TRUE) %>% 
+#      clean_funcab_recruitment(., community) |>
+#      # select controls and bare plots
+#      filter(fg_removed %in% c("FGB", "C")) |> 
+#      #create treatment variable
+#      mutate(fg_removed = if_else(fg_removed == "FGB", "Gap", "Intact")) |> 
+#      select(-comment, -functional_group) |> 
+#      # prep for merge with seedclim data
+#      mutate(plotID = if_else(!is.na(turfID), paste(blockID,"RTC", sep = ""), plotID))
+#  ),
+#
+#    # clean seedclim recruitment data
+#  tar_target(
+#    name = seedclim_recruitment,
+#    command = 
+#      # standardise dataset
+#      seedclim_recruitment_raw |> 
+#      clean_seedclim_recruitment() %>%
+#      #funcabization(., convert_to = "Funder") %>%
+#      make_fancy_data(., gridded_climate, fix_treatment = TRUE) |> 
+#      rename(seedID = ID)
+#  ),
+#
+#      # join funcab and seedclim recruitment data
+#  tar_target(
+#    name = combined_recruitment,
+#    command = 
+#      # standardise dataset
+#      seedclim_recruitment |> 
+#      tidylog::full_join(funcab_recruitment) |> 
+#      group_by(siteID, blockID, plotID, season, year) |> 
+#      mutate(count = sum(count)) |> 
+#      ungroup() |> 
+#      # impute missing month values
+#      group_by(siteID, season, year) |> 
+#      mutate(month = if_else(season == "early", 7, month),
+#             month = if_else(is.na(month), first(month), month),
+#             month = if_else(is.na(month), last(month), month)) |> 
+#      ungroup() |> 
+#      select(-date) |> 
+#      # join to SPEI data
+#      tidylog::left_join(spei_raw |>  select(-season, -date), by = join_by(siteID, year, month)) |> 
+#      rename(treatment = fg_removed)
+#      #funcabization(., convert_to = "Funder") %>%
+#      #make_fancy_data(., gridded_climate, fix_treatment = TRUE)
+#  ),
+#
+#  tar_target(
+#    name = data_prepped,
+#    command = prepare_data(combined_recruitment)
+#  ),
+#  
+#  # prep cover
+#  tar_target(
+#    name = cover_data,
+#    command = community |>
+#      # remove extra plots in 2016
+#      filter(fg_removed != "XC") |>
+#      select(year:fg_removed, species, cover, functional_group, temperature_level:fg_remaining)
+#  ),
+#  
+#  tar_target(
+#    name = fg_cover,
+#    command = community |>
+#      # remove extra plots in 2016
+#      filter(fg_removed != "XC") |>
+#      select(year:fg_removed, vegetation_height, moss_height, total_graminoids, total_forbs, total_bryophytes) |#>
+#      tidylog::distinct() |>
+#      #remove duplicates
+#      dplyr::mutate(n = dplyr::n(), .by = c(year, siteID, blockID, plotID, removal, fg_removed)) |>
+#      tidylog::filter(!c(n == 2 & is.na(total_graminoids))) |>
+#      # remove last duplicate
+#      filter(!c(year == 2019 & plotID == "Alr3C" & total_bryophytes == 2))
+#    
+#  ),
+#  
+#  #merge biomass with community
+#  tar_target(
+#    name = remaining_biomass_merged,
+#    command = merge_community_biomass(community, standing_biomass)
+#  )
+#  
+#
+#
+#  
+#
+#  
 )
-
+#
+#
